@@ -1,0 +1,397 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_+\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'barracko009@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'fullName', 'username', 'email', 'phone', 'photoURL', 'provider', 'level', 'balance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'fullName', 'username', 'email', 'phone', 'password', 'passwordHash', 'photoURL', 'provider', 'level', 'balance', 'status', 'gameBalances', 'themeColor', 'language', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 32
+        && (!('password' in data) || (data.password is string && data.password.size() <= 128))
+        && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128))
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.provider is string && data.provider.size() <= 16 && data.provider in ['google', 'local']
+        && data.level is number && data.level >= 1 && data.level <= 4
+        && data.balance is number && data.balance >= 0
+        && (!('status' in data) || (data.status is string && data.status.size() <= 16 && data.status in ['active', 'suspended', 'banned']))
+        && (!('gameBalances' in data) || data.gameBalances is map)
+        && (!('themeColor' in data) || (data.themeColor is string && data.themeColor.size() <= 16 && data.themeColor in ['green', 'purple', 'blue', 'pink']))
+        && (!('language' in data) || (data.language is string && data.language.size() <= 8 && data.language in ['en', 'sw']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameControl(data) {
+      return data.keys().hasAll(['updatedAt'])
+        && (('mode' in data) || ('enabled' in data))
+        && data.keys().hasOnly(['gameId', 'enabled', 'locked', 'mode', 'forcedIndex', 'forcedPrize', 'updatedBy', 'createdAt', 'updatedAt'])
+        && (!('gameId' in data) || (data.gameId is string && data.gameId.size() >= 1 && data.gameId.size() <= 64))
+        && (!('enabled' in data) || data.enabled is bool)
+        && (!('locked' in data) || data.locked is bool)
+        && (!('mode' in data) || (data.mode is string && data.mode.size() <= 32 && data.mode in ['random', 'force_win', 'force_lose', 'force_prize']))
+        && (!('forcedIndex' in data) || (data.forcedIndex is number && data.forcedIndex >= -1 && data.forcedIndex <= 100))
+        && (!('forcedPrize' in data) || (data.forcedPrize is number && data.forcedPrize >= 0 && data.forcedPrize <= 1000000))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['userId', 'title', 'category', 'amount', 'status', 'reference', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'category', 'amount', 'status', 'reference', 'note', 'createdAtIso', 'createdAt', 'updatedAt'])
+        && (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128))
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.amount is number
+        && data.status is string && data.status.size() <= 24 && data.status in ['pending', 'approved', 'rejected', 'completed']
+        && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 64
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApprovalRequest(data) {
+      return data.keys().hasAll(['id', 'type', 'userId', 'username', 'fullName', 'amount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'type', 'userId', 'username', 'fullName', 'amount', 'status', 'rejectionReason', 'meta', 'createdAtIso', 'resolvedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.type is string && data.type.size() <= 24 && data.type in ['deposit', 'withdraw', 'airtime', 'level', 'unlock', 'job_unlock', 'referral']
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.status is string && data.status.size() <= 16 && data.status in ['pending', 'on_hold', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('meta' in data) || data.meta is map)
+        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 64))
+        && (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVault(data) {
+      return data.keys().hasAll(['userId', 'title', 'principal', 'bonusRatePct', 'durationDays', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'principal', 'bonusRatePct', 'durationDays', 'status', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.principal is number && data.principal >= 0
+        && data.bonusRatePct is number && data.bonusRatePct >= 0 && data.bonusRatePct <= 100
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365
+        && data.status is string && data.status.size() <= 16 && data.status in ['locked', 'claimed', 'broken']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChama(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'inviteCode', 'weeklyTarget', 'totalPool', 'memberCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'inviteCode', 'weeklyTarget', 'totalPool', 'memberCount', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.inviteCode is string && data.inviteCode.size() >= 3 && data.inviteCode.size() <= 24
+        && data.weeklyTarget is number && data.weeklyTarget >= 10
+        && data.totalPool is number && data.totalPool >= 0
+        && data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['userAppPaused', 'userAppPauseMessage', 'adminSessionDurationMins', 'happyHourEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userAppPaused', 'userAppPauseMessage', 'adminSessionDurationMins', 'happyHourEnabled', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.userAppPaused is bool
+        && data.userAppPauseMessage is string && data.userAppPauseMessage.size() <= 300
+        && data.adminSessionDurationMins is number && data.adminSessionDurationMins >= 0 && data.adminSessionDurationMins <= 1440
+        && data.happyHourEnabled is bool
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupSnapshot(data) {
+      return data.keys().hasAll(['adminUid', 'summary', 'userCount', 'txCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['adminUid', 'summary', 'userCount', 'txCount', 'createdAt', 'updatedAt'])
+        && data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.userCount is number && data.userCount >= 0
+        && data.txCount is number && data.txCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if isBootstrappedAdmin() || request.query.limit <= 500;
+      allow create: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().balance <= 5000
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'fullName',
+            'phone',
+            'photoURL',
+            'provider',
+            'email',
+            'level',
+            'balance',
+            'status',
+            'gameBalances',
+            'themeColor',
+            'language',
+            'password',
+            'passwordHash',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(userId) && (isAdmin() || existing().uid is string);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isBootstrappedAdmin();
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId);
+      allow list: if isBootstrappedAdmin() || request.query.limit <= 500;
+      allow create: if isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+        );
+      allow delete: if isValidId(transactionId) && (isAdmin() || existing().userId is string);
+    }
+
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId);
+      allow list: if isBootstrappedAdmin() || request.query.limit <= 500;
+      allow create: if isValidId(requestId)
+        && isValidApprovalRequest(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isValidApprovalRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'resolvedAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(requestId) && (isAdmin() || existing().userId is string);
+    }
+
+    match /vaults/{vaultId} {
+      allow get: if isValidId(vaultId)
+        && isVerifiedUser()
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (resource.data.userId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(vaultId)
+        && isVerifiedUser()
+        && isValidVault(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'locked'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(vaultId)
+        && isValidVault(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'locked'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(vaultId) && isAdmin();
+    }
+
+    match /chamas/{chamaId} {
+      allow get: if isValidId(chamaId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(chamaId)
+        && isVerifiedUser()
+        && isValidChama(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(chamaId)
+        && isValidChama(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalPool', 'memberCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(chamaId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isVerifiedUser();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidSystemSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidSystemSettings(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'userAppPaused',
+          'userAppPauseMessage',
+          'adminSessionDurationMins',
+          'happyHourEnabled',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /gameControls/{controlId} {
+      allow get: if isValidId(controlId);
+      allow list: if isBootstrappedAdmin() || request.query.limit <= 100;
+      allow create: if isValidId(controlId)
+        && isValidGameControl(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(controlId)
+        && isValidGameControl(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'gameId',
+          'enabled',
+          'locked',
+          'mode',
+          'forcedIndex',
+          'forcedPrize',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(controlId) && isAdmin();
+    }
+
+    match /backupSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(snapshotId)
+        && isAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(snapshotId)
+        && isAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'userCount', 'txCount', 'updatedAt']);
+      allow delete: if isValidId(snapshotId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update, delete: if isValidId(adminId) && isBootstrappedAdmin();
+    }
+  }
+}

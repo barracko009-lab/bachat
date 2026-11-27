@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "UserProfileDoc": {
+      "title": "UserProfileDoc",
+      "description": "Synced user profile and wallet balance document in BACHAT Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "password": { "type": "string", "maxLength": 128 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "provider": { "type": "string", "enum": ["google", "local"] },
+        "level": { "type": "number" },
+        "balance": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "suspended", "banned"] },
+        "gameBalances": { "type": "object" },
+        "themeColor": { "type": "string", "enum": ["green", "purple", "blue", "pink"] },
+        "language": { "type": "string", "enum": ["en", "sw"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "fullName", "username", "email", "phone", "photoURL", "provider", "level", "balance", "createdAt", "updatedAt"]
+    },
+    "UserPrivateDoc": {
+      "title": "UserPrivateDoc",
+      "description": "Private PII fields isolated under user subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "createdAt", "updatedAt"]
+    },
+    "TransactionDoc": {
+      "title": "TransactionDoc",
+      "description": "Synced wallet or game transaction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "completed"] },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "amount", "status", "reference", "createdAt", "updatedAt"]
+    },
+    "ApprovalRequestDoc": {
+      "title": "ApprovalRequestDoc",
+      "description": "Synced deposit, withdrawal, or unlock approval request in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "airtime", "level", "unlock", "job_unlock", "referral"] },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "on_hold", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "meta": { "type": "object" },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "userId", "username", "fullName", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "SavingsVaultDoc": {
+      "title": "SavingsVaultDoc",
+      "description": "Locked KES savings goal vault.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "principal": { "type": "number" },
+        "bonusRatePct": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["locked", "claimed", "broken"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "principal", "bonusRatePct", "durationDays", "status", "createdAt", "updatedAt"]
+    },
+    "ChamaCircleDoc": {
+      "title": "ChamaCircleDoc",
+      "description": "Group Chama savings circle metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "inviteCode": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "weeklyTarget": { "type": "number" },
+        "totalPool": { "type": "number" },
+        "memberCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "inviteCode", "weeklyTarget", "totalPool", "memberCount", "createdAt", "updatedAt"]
+    },
+    "SystemSettingsDoc": {
+      "title": "SystemSettingsDoc",
+      "description": "Global BACHAT system settings including pause flag, admin session duration, and per-game free trials.",
+      "type": "object",
+      "properties": {
+        "userAppPaused": { "type": "boolean" },
+        "userAppPauseMessage": { "type": "string", "maxLength": 300 },
+        "adminSessionDurationMins": { "type": "number" },
+        "happyHourEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userAppPaused", "userAppPauseMessage", "adminSessionDurationMins", "happyHourEnabled", "createdAt", "updatedAt"]
+    },
+    "BackupSnapshotDoc": {
+      "title": "BackupSnapshotDoc",
+      "description": "Admin full database cloud backup record.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "userCount": { "type": "number" },
+        "txCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "summary", "userCount", "txCount", "createdAt", "updatedAt"]
+    },
+    "AdminRoleDoc": {
+      "title": "AdminRoleDoc",
+      "description": "Authorized admin record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "SpinWheelControlDoc": {
+      "title": "SpinWheelControlDoc",
+      "description": "Admin-controlled game ON/OFF status, lock status, and next Spin Wheel outcome stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "enabled": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["random", "force_win", "force_lose", "force_prize"] },
+        "forcedIndex": { "type": "number" },
+        "forcedPrize": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "User profile, credentials hash, and wallet balance keyed by normalized Kenyan phone or Google UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateDoc" },
+      "description": "Owner-only PII record containing email and phone."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionDoc" },
+      "description": "Synced user financial and game transactions."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ApprovalRequestDoc" },
+      "description": "Synced deposit, withdrawal, and unlock approval requests."
+    },
+    "/vaults/{vaultId}": {
+      "schema": { "$ref": "#/entities/SavingsVaultDoc" },
+      "description": "Locked KES savings goal vaults."
+    },
+    "/chamas/{chamaId}": {
+      "schema": { "$ref": "#/entities/ChamaCircleDoc" },
+      "description": "Chama group savings circles."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettingsDoc" },
+      "description": "Global BACHAT system settings readable by authenticated users and writable only by Admin."
+    },
+    "/gameControls/{controlId}": {
+      "schema": { "$ref": "#/entities/SpinWheelControlDoc" },
+      "description": "Admin-configured ON/OFF visibility, lock flags, and next outcome controls for all games."
+    },
+    "/backupSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshotDoc" },
+      "description": "Admin-only cloud backup metadata snapshots."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRoleDoc" },
+      "description": "Admin RBAC registry."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": " BACHAT — Save. Earn. Grow.co.ke",
+  "description": "Kenya\u0027s mobile-first savings, rewards, games, and micro-jobs app built with M-Pesa inspired dark, gold, and green design.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
